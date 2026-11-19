@@ -228,6 +228,8 @@ export default function App() {
   const completedWeeks = sortWeeks(Object.keys(defaultPrizes).filter(w => !!prizes[w]?.winner));
 
   const [selectedWeek, setSelectedWeek] = useState(activeWeeks[0] || 'Uke 46');
+  // NYTT: Egen ukevelger for premie-modalen slik at arkiverte uker alltid kan vises
+  const [prizeModalWeek, setPrizeModalWeek] = useState(activeWeeks[0] || allWeeksSorted[0] || 'Uke 46');
   const [cart, setCart] = useState({});
   const [buyerName, setBuyerName] = useState('');
 
@@ -696,6 +698,11 @@ export default function App() {
   const totalExpenses = expenses.reduce((sum, e) => sum + (e.amount || 0), 0);
   const netBalance = totalIncome - totalExpenses;
 
+  const openPrizeModal = () => {
+    setPrizeModalWeek(selectedWeek);
+    setShowPrizeModal(true);
+  };
+
   return (
     <div style={{ backgroundColor: '#0b132b', color: '#ffffff', minHeight: '100vh', fontFamily: 'sans-serif' }}>
       <header style={{ padding: '20px', textAlign: 'center', backgroundColor: '#1c2541', borderBottom: '2px solid #3a506b' }}>
@@ -703,7 +710,7 @@ export default function App() {
         <div style={{ marginTop: '15px', display: 'flex', justifyContent: 'center', gap: '10px', flexWrap: 'wrap' }}>
           <button onClick={() => setActiveTab('lodd')} style={navBtnStyle(activeTab === 'lodd')}>🎟️ Velg Lodd</button>
           <button onClick={() => setActiveTab('vinnere')} style={navBtnStyle(activeTab === 'vinnere')}>🏆 Vinnere</button>
-          <button onClick={() => setShowPrizeModal(true)} style={navBtnStyle(showPrizeModal)}>🎁 Premier</button>
+          <button onClick={openPrizeModal} style={navBtnStyle(showPrizeModal)}>🎁 Premier</button>
           <button onClick={() => setActiveTab('tips')} style={navBtnStyle(activeTab === 'tips')}>🍾 Vintips</button>
           <button onClick={() => setActiveTab('feedback')} style={navBtnStyle(activeTab === 'feedback')}>💬 Ris & Ros</button>
           <button onClick={handleAdminTabClick} style={navBtnStyle(activeTab === 'admin')}>
@@ -756,44 +763,56 @@ export default function App() {
           </div>
         )}
 
-        {/* MODAL FOR PREMIER */}
+        {/* MODAL FOR PREMIER & ARKIVERTE BILDER */}
         {showPrizeModal && (
           <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.85)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000, padding: '15px' }}>
             <div style={{ backgroundColor: '#1c2541', padding: '25px', borderRadius: '12px', maxWidth: '600px', width: '100%', maxHeight: '90vh', overflowY: 'auto', border: '2px solid #f72585' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
-                <h2 style={{ margin: 0, color: '#f72585' }}>🎁 Premier for {selectedWeek}</h2>
+                <h2 style={{ margin: 0, color: '#f72585' }}>🎁 Premier & Arkiv ({prizeModalWeek})</h2>
                 <button onClick={() => setShowPrizeModal(false)} style={{ backgroundColor: '#e63946', color: '#fff', border: 'none', padding: '6px 12px', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' }}>✖ Lukk</button>
+              </div>
+
+              {/* Ukevelger slik at man alltid kan bla tilbake til arkiverte uker */}
+              <div style={{ marginBottom: '15px' }}>
+                <label style={{ fontSize: '0.9em', color: '#8d99ae', display: 'block', marginBottom: '5px' }}>Velg uke (inkludert ferdig trukne):</label>
+                <select value={prizeModalWeek} onChange={(e) => setPrizeModalWeek(e.target.value)} style={inputStyle}>
+                  {allWeeksSorted.map(w => (
+                    <option key={w} value={w}>
+                      {w} {prizes[w]?.winner ? '🏆 (Trukket)' : '🟢 (Aktiv)'}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px', marginBottom: '20px' }}>
                 <div style={{ textAlign: 'center', backgroundColor: '#0b132b', padding: '10px', borderRadius: '8px' }}>
                   <h4 style={{ margin: '0 0 8px 0', color: '#4cc9f0' }}>Flaske 1</h4>
-                  {prizes[selectedWeek]?.image1 ? (
-                    <img src={prizes[selectedWeek].image1} alt="Premie 1" style={{ width: '100%', height: '180px', objectFit: 'cover', borderRadius: '6px' }} />
+                  {prizes[prizeModalWeek]?.image1 ? (
+                    <img src={prizes[prizeModalWeek].image1} alt="Premie 1" style={{ width: '100%', height: '180px', objectFit: 'cover', borderRadius: '6px' }} />
                   ) : (
-                    <div style={{ height: '180px', display: 'flex', justifyContent: 'center', alignItems: 'center', color: '#8d99ae', border: '1px dashed #3a506b', borderRadius: '6px' }}>Ingen bilde enda</div>
+                    <div style={{ height: '180px', display: 'flex', justifyContent: 'center', alignItems: 'center', color: '#8d99ae', border: '1px dashed #3a506b', borderRadius: '6px' }}>Ingen bilde</div>
                   )}
                   {isAdmin && (
-                    <input type="file" accept="image/*" onChange={(e) => handleImageUpload(selectedWeek, 'image1', e.target.files[0])} style={{ marginTop: '8px', fontSize: '0.75em', width: '100%' }} />
+                    <input type="file" accept="image/*" onChange={(e) => handleImageUpload(prizeModalWeek, 'image1', e.target.files[0])} style={{ marginTop: '8px', fontSize: '0.75em', width: '100%' }} />
                   )}
                 </div>
 
                 <div style={{ textAlign: 'center', backgroundColor: '#0b132b', padding: '10px', borderRadius: '8px' }}>
                   <h4 style={{ margin: '0 0 8px 0', color: '#4cc9f0' }}>Flaske 2</h4>
-                  {prizes[selectedWeek]?.image2 ? (
-                    <img src={prizes[selectedWeek].image2} alt="Premie 2" style={{ width: '100%', height: '180px', objectFit: 'cover', borderRadius: '6px' }} />
+                  {prizes[prizeModalWeek]?.image2 ? (
+                    <img src={prizes[prizeModalWeek].image2} alt="Premie 2" style={{ width: '100%', height: '180px', objectFit: 'cover', borderRadius: '6px' }} />
                   ) : (
-                    <div style={{ height: '180px', display: 'flex', justifyContent: 'center', alignItems: 'center', color: '#8d99ae', border: '1px dashed #3a506b', borderRadius: '6px' }}>Ingen bilde enda</div>
+                    <div style={{ height: '180px', display: 'flex', justifyContent: 'center', alignItems: 'center', color: '#8d99ae', border: '1px dashed #3a506b', borderRadius: '6px' }}>Ingen bilde</div>
                   )}
                   {isAdmin && (
-                    <input type="file" accept="image/*" onChange={(e) => handleImageUpload(selectedWeek, 'image2', e.target.files[0])} style={{ marginTop: '8px', fontSize: '0.75em', width: '100%' }} />
+                    <input type="file" accept="image/*" onChange={(e) => handleImageUpload(prizeModalWeek, 'image2', e.target.files[0])} style={{ marginTop: '8px', fontSize: '0.75em', width: '100%' }} />
                   )}
                 </div>
               </div>
 
-              {prizes[selectedWeek]?.winner && (
+              {prizes[prizeModalWeek]?.winner && (
                 <div style={{ backgroundColor: '#2a9d8f', padding: '10px', borderRadius: '6px', textAlign: 'center', fontWeight: 'bold' }}>
-                  🏆 Vinner i {selectedWeek}: {prizes[selectedWeek].winner}
+                  🏆 Vinner i {prizeModalWeek}: {prizes[prizeModalWeek].winner}
                 </div>
               )}
             </div>
@@ -964,12 +983,22 @@ export default function App() {
                 <p style={{ color: '#8d99ae' }}>Ingen trekninger er gjennomført ennå.</p>
               ) : (
                 completedWeeks.map(week => (
-                  <div key={week} style={{ backgroundColor: '#1c2541', padding: '15px', borderRadius: '8px', borderLeft: '5px solid #f72585', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div key={week} style={{ backgroundColor: '#1c2541', padding: '15px', borderRadius: '8px', borderLeft: '5px solid #f72585', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
                     <div>
                       <h3 style={{ margin: '0 0 5px 0', color: '#4cc9f0' }}>{week}</h3>
                       <p style={{ margin: 0, fontSize: '1.1em' }}>🎉 Vinnere: <strong>{prizes[week].winner}</strong></p>
                     </div>
-                    <span style={{ fontSize: '0.9em', color: '#8d99ae' }}>Ferdig trukket</span>
+                    {(prizes[week]?.image1 || prizes[week]?.image2) && (
+                      <button
+                        onClick={() => {
+                          setPrizeModalWeek(week);
+                          setShowPrizeModal(true);
+                        }}
+                        style={{ ...btnStyle, backgroundColor: '#3a506b', fontSize: '0.85em', padding: '6px 12px' }}
+                      >
+                        🍷 Se premier
+                      </button>
+                    )}
                   </div>
                 ))
               )}
@@ -1113,60 +1142,100 @@ export default function App() {
 
                 <button onClick={handleResetAll} style={{ ...btnStyle, backgroundColor: '#d90429', marginBottom: '25px' }}>⚠️ Tilbakestill alt (Krever passord-bekreftelse)</button>
 
-                {/* SEKSJON: KRONOLOGISK TREKNING (DYNAMISK ANTALL FLASKER) */}
-                <h3 style={{ borderBottom: '2px solid #3a506b', paddingBottom: '8px' }}>🎲 Styr trekninger manuelt per flaske</h3>
+                {/* SEKSJON: KRONOLOGISK TREKNING + ARKIVERTE PREMIEBILDER */}
+                <h3 style={{ borderBottom: '2px solid #3a506b', paddingBottom: '8px' }}>🎲 Styr trekninger & Premiearkiv</h3>
                 <p style={{ fontSize: '0.9em', color: '#8d99ae', marginTop: '-4px', marginBottom: '15px' }}>
-                  Trekk så mange flasker du ønsker for uken, og trykk «Fullfør & Lagre Vinnere» når alle flaskene er trukket.
+                  Trekk så mange flasker du ønsker for uken, og trykk «Fullfør & Lagre Vinnere». Arkiverte premiebilder vises også for trukne uker.
                 </p>
 
                 {allWeeksSorted.map(week => {
                   const isDone = !!prizes[week]?.winner;
                   const weekDrawn = drawnBottles[week] || [];
                   const nextBottleNum = weekDrawn.length + 1;
+                  const img1 = prizes[week]?.image1;
+                  const img2 = prizes[week]?.image2;
 
                   return (
                     <div key={week} style={{ backgroundColor: '#1c2541', padding: '15px', borderRadius: '8px', marginBottom: '12px', borderLeft: '4px solid #f72585' }}>
-                      <div style={{ marginBottom: '8px' }}>
-                        <strong>{week}:</strong>{' '}
-                        {isDone ? (
-                          <span>Vinnere: <strong>{prizes[week].winner}</strong></span>
-                        ) : weekDrawn.length > 0 ? (
-                          <span>
-                            {weekDrawn.map(d => `Flaske ${d.bottle}: ${d.text}`).join(' | ')}
-                          </span>
-                        ) : (
-                          'Ingen flasker trukket ennå'
-                        )}
-                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', flexWrap: 'wrap' }}>
+                        <div style={{ flex: 1 }}>
+                          <div style={{ marginBottom: '8px' }}>
+                            <strong>{week}:</strong>{' '}
+                            {isDone ? (
+                              <span>Vinnere: <strong>{prizes[week].winner}</strong></span>
+                            ) : weekDrawn.length > 0 ? (
+                              <span>
+                                {weekDrawn.map(d => `Flaske ${d.bottle}: ${d.text}`).join(' | ')}
+                              </span>
+                            ) : (
+                              'Ingen flasker trukket ennå'
+                            )}
+                          </div>
 
-                      <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
-                        {!isDone && (
-                          <>
-                            <button 
-                              onClick={() => drawNextBottle(week)} 
-                              style={btnStyle}
-                            >
-                              🎲 Trekk Flaske {nextBottleNum}
-                            </button>
+                          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
+                            {!isDone && (
+                              <>
+                                <button 
+                                  onClick={() => drawNextBottle(week)} 
+                                  style={btnStyle}
+                                >
+                                  🎲 Trekk Flaske {nextBottleNum}
+                                </button>
 
-                            {weekDrawn.length > 0 && (
+                                {weekDrawn.length > 0 && (
+                                  <button 
+                                    onClick={() => finalizeDraw(week)} 
+                                    style={{ ...btnStyle, backgroundColor: '#2a9d8f' }}
+                                  >
+                                    🔒 Fullfør & Lagre Vinnere ({weekDrawn.length} {weekDrawn.length === 1 ? 'flaske' : 'flasker'})
+                                  </button>
+                                )}
+                              </>
+                            )}
+
+                            {(weekDrawn.length > 0 || isDone) && (
                               <button 
-                                onClick={() => finalizeDraw(week)} 
-                                style={{ ...btnStyle, backgroundColor: '#2a9d8f' }}
+                                onClick={() => cancelOrUndoDraw(week)} 
+                                style={{ ...btnStyle, backgroundColor: '#e63946', fontSize: '0.85em' }}
                               >
-                                🔒 Fullfør & Lagre Vinnere ({weekDrawn.length} {weekDrawn.length === 1 ? 'flaske' : 'flasker'})
+                                ↩️ Annuller trekning
                               </button>
                             )}
-                          </>
-                        )}
 
-                        {(weekDrawn.length > 0 || isDone) && (
-                          <button 
-                            onClick={() => cancelOrUndoDraw(week)} 
-                            style={{ ...btnStyle, backgroundColor: '#e63946', fontSize: '0.85em' }}
-                          >
-                            ↩️ Annuller trekning
-                          </button>
+                            <button
+                              onClick={() => {
+                                setPrizeModalWeek(week);
+                                setShowPrizeModal(true);
+                              }}
+                              style={{ ...btnStyle, backgroundColor: '#3a506b', fontSize: '0.85em' }}
+                            >
+                              🖼️ Bilder ({[img1, img2].filter(Boolean).length}/2)
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Miniatyrbilder av arkiverte premier for uken */}
+                        {(img1 || img2) && (
+                          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                            {img1 && (
+                              <img
+                                src={img1}
+                                alt={`${week} Flaske 1`}
+                                onClick={() => { setPrizeModalWeek(week); setShowPrizeModal(true); }}
+                                style={{ width: '52px', height: '52px', objectFit: 'cover', borderRadius: '6px', border: '1px solid #4cc9f0', cursor: 'pointer' }}
+                                title="Klikk for å forstørre Flaske 1"
+                              />
+                            )}
+                            {img2 && (
+                              <img
+                                src={img2}
+                                alt={`${week} Flaske 2`}
+                                onClick={() => { setPrizeModalWeek(week); setShowPrizeModal(true); }}
+                                style={{ width: '52px', height: '52px', objectFit: 'cover', borderRadius: '6px', border: '1px solid #4cc9f0', cursor: 'pointer' }}
+                                title="Klikk for å forstørre Flaske 2"
+                              />
+                            )}
+                          </div>
                         )}
                       </div>
                     </div>
