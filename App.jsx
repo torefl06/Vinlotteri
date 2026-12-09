@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { initializeApp } from 'firebase/app';
 import { getFirestore, doc, onSnapshot, setDoc } from 'firebase/firestore';
 
@@ -119,55 +119,48 @@ const sortWeeks = (weeksArray) => {
 
 const getAudioContext = () => new (window.AudioContext || window.webkitAudioContext)();
 
-const playSoftDrumroll = () => {
+// Lykkehjul-klikk som endrer tonehøyde etter hvert som hjulet bremser ned
+const playWheelTick = (progressRatio = 0) => {
   try {
     const ctx = getAudioContext();
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    const filter = ctx.createBiquadFilter();
 
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(90, ctx.currentTime);
-    
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(180, ctx.currentTime);
+    osc.type = 'triangle';
+    const baseFreq = 520 - progressRatio * 200;
+    osc.frequency.setValueAtTime(baseFreq, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(140, ctx.currentTime + 0.045);
 
-    gain.gain.setValueAtTime(0.04, ctx.currentTime);
-    
-    osc.connect(filter);
-    filter.connect(gain);
+    gain.gain.setValueAtTime(0.06, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.045);
+
+    osc.connect(gain);
     gain.connect(ctx.destination);
 
     osc.start();
-    osc.stop(ctx.currentTime + 2.5);
+    osc.stop(ctx.currentTime + 0.05);
   } catch (e) { console.log(e); }
 };
 
-const playSuspenseChime = () => {
+// Spennings-pip for 3 - 2 - 1 nedtelling
+const playCountdownBeep = (count) => {
   try {
     const ctx = getAudioContext();
-    const notes = [130.81, 164.81, 196.00]; 
-    notes.forEach(freq => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      const filter = ctx.createBiquadFilter();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
 
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, ctx.currentTime);
+    const freqMap = { 3: 330, 2: 392, 1: 440 };
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freqMap[count] || 392, ctx.currentTime);
 
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(300, ctx.currentTime);
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
 
-      gain.gain.setValueAtTime(0.05, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 2.0);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
 
-      osc.connect(filter);
-      filter.connect(gain);
-      gain.connect(ctx.destination);
-
-      osc.start();
-      osc.stop(ctx.currentTime + 2.0);
-    });
+    osc.start();
+    osc.stop(ctx.currentTime + 0.45);
   } catch (e) { console.log(e); }
 };
 
@@ -175,8 +168,9 @@ const playHarmonicFanfare = () => {
   try {
     const ctx = getAudioContext();
     const chords = [
-      { freqs: [261.63, 329.63, 392.00], time: 0, duration: 0.5 },
-      { freqs: [329.63, 392.00, 523.25], time: 0.4, duration: 1.8 }
+      { freqs: [261.63, 329.63, 392.00], time: 0, duration: 0.45 },
+      { freqs: [329.63, 392.00, 523.25], time: 0.35, duration: 0.5 },
+      { freqs: [392.00, 493.88, 659.25], time: 0.75, duration: 2.0 }
     ];
 
     chords.forEach(chord => {
@@ -189,9 +183,9 @@ const playHarmonicFanfare = () => {
         osc.frequency.setValueAtTime(freq, ctx.currentTime + chord.time);
 
         filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(450, ctx.currentTime + chord.time);
+        filter.frequency.setValueAtTime(550, ctx.currentTime + chord.time);
 
-        gain.gain.setValueAtTime(0.05, ctx.currentTime + chord.time);
+        gain.gain.setValueAtTime(0.06, ctx.currentTime + chord.time);
         gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + chord.time + chord.duration);
 
         osc.connect(filter);
@@ -204,6 +198,88 @@ const playHarmonicFanfare = () => {
     });
   } catch (e) { console.log(e); }
 };
+
+// Konfetti-eksplosjon på canvas
+function ConfettiOverlay() {
+  const canvasRef = useRef(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    let animId;
+
+    const resize = () => {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    };
+    resize();
+    window.addEventListener('resize', resize);
+
+    const colors = ['#f72585', '#4cc9f0', '#ffb703', '#2a9d8f', '#ffd166', '#ffffff', '#b5179e'];
+    const pieces = Array.from({ length: 160 }, () => {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 4 + Math.random() * 14;
+      return {
+        x: canvas.width / 2,
+        y: canvas.height * 0.45,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 6,
+        size: 6 + Math.random() * 8,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        rotation: Math.random() * 360,
+        vRot: (Math.random() - 0.5) * 14,
+        shape: Math.random() > 0.35 ? 'rect' : 'circle'
+      };
+    });
+
+    const render = () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      pieces.forEach(p => {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.25; // tyngdekraft
+        p.vx *= 0.985;
+        p.rotation += p.vRot;
+
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate((p.rotation * Math.PI) / 180);
+        ctx.fillStyle = p.color;
+        if (p.shape === 'rect') {
+          ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+        } else {
+          ctx.beginPath();
+          ctx.arc(0, 0, p.size / 2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      });
+      animId = requestAnimationFrame(render);
+    };
+
+    render();
+    return () => {
+      cancelAnimationFrame(animId);
+      window.removeEventListener('resize', resize);
+    };
+  }, []);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      style={{
+        position: 'fixed',
+        top: 0,
+        left: 0,
+        width: '100%',
+        height: '100%',
+        pointerEvents: 'none',
+        zIndex: 2500
+      }}
+    />
+  );
+}
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('lodd');
@@ -223,11 +299,17 @@ export default function App() {
   // Dynamisk liste over trukne flasker per uke
   const [drawnBottles, setDrawnBottles] = useState({});
 
+  // Lykkehjul, nedtelling & premiebilde i trekning
   const [isDrawing, setIsDrawing] = useState(false);
   const [drawingTitle, setDrawingTitle] = useState('');
+  const [drawingPrizeImage, setDrawingPrizeImage] = useState('');
   const [animatedTicket, setAnimatedTicket] = useState(null);
+  const [wheelNeighbors, setWheelNeighbors] = useState({ prev: null, next: null });
   const [drawStep, setDrawStep] = useState(1);
+  const [countdownNumber, setCountdownNumber] = useState(3);
   const [revealedWinnerName, setRevealedWinnerName] = useState('');
+
+  const drawTimersRef = useRef([]);
 
   const allWeeksSorted = sortWeeks(Object.keys(defaultPrizes));
   const activeWeeks = sortWeeks(Object.keys(defaultPrizes).filter(w => !prizes[w]?.winner));
@@ -256,6 +338,12 @@ export default function App() {
       setSelectedWeek(activeWeeks[0]);
     }
   }, [prizes]);
+
+  useEffect(() => {
+    return () => {
+      drawTimersRef.current.forEach(t => clearTimeout(t));
+    };
+  }, []);
 
   // Sanntidslyttere
   useEffect(() => {
@@ -299,7 +387,6 @@ export default function App() {
   const soldCount = Object.keys(currentWeekTickets).length;
   const availableCount = currentWeekTotalTickets - soldCount;
 
-  // Hjelpefunksjon for å finne hvilke premiebilde-felter (image1, image2, ...) som gjelder for en uke
   const getPrizeImageFields = (week) => {
     const weekData = prizes[week] || {};
     const existingNums = Object.keys(weekData)
@@ -393,60 +480,113 @@ export default function App() {
     const weekDrawn = drawnBottles[week] || [];
     const alreadyWinningTickets = weekDrawn.map(d => String(d.ticket));
 
-    const availableTicketNumbers = Object.keys(weekTickets).filter(
-      n => !alreadyWinningTickets.includes(String(n))
-    );
+    const availableTicketNumbers = Object.keys(weekTickets)
+      .filter(n => !alreadyWinningTickets.includes(String(n)))
+      .sort((a, b) => Number(a) - Number(b));
 
     if (availableTicketNumbers.length === 0) {
       alert("Det er ingen flere ledige lodd å trekke fra denne uken!");
       return;
     }
 
+    // Rydd opp eventuelle gamle timere
+    drawTimersRef.current.forEach(t => clearTimeout(t));
+    drawTimersRef.current = [];
+
     const nextBottleNumber = weekDrawn.length + 1;
+    const bottleImage = prizes[week]?.[`image${nextBottleNumber}`] || '';
+
+    // Trekk selve vinnerloddet på forhånd slik at lykkehjulet lander sømløst på det
+    const winningIndex = Math.floor(Math.random() * availableTicketNumbers.length);
+    const winningTicket = availableTicketNumbers[winningIndex];
+    const winnerName = weekTickets[winningTicket];
+    const winnerString = `${winnerName} (Lodd #${winningTicket})`;
 
     setIsDrawing(true);
     setDrawStep(1);
     setDrawingTitle(`🍾 TREKKER FLASKE ${nextBottleNumber} (${week})`);
+    setDrawingPrizeImage(bottleImage);
     setRevealedWinnerName('');
-    playSoftDrumroll();
+    setCountdownNumber(3);
 
-    let counter = 0;
-    const interval = setInterval(() => {
-      const randomTicket = availableTicketNumbers[Math.floor(Math.random() * availableTicketNumbers.length)];
-      setAnimatedTicket(randomTicket);
-      counter++;
+    // Bygg en naturlig nedbremsingskurve for lykkehjulet (totalt ca. 7,5 sekunder)
+    const totalTicks = 48;
+    const delays = [];
+    for (let i = 0; i < totalTicks; i++) {
+      const progress = i / (totalTicks - 1);
+      // Starter på 55ms per hopp og bremser gradvis ned til 460ms på siste hopp
+      const delay = Math.round(55 + Math.pow(progress, 2.7) * 410);
+      delays.push(delay);
+    }
 
-      if (counter > 25) {
-        clearInterval(interval);
-        
-        const winningTicket = availableTicketNumbers[Math.floor(Math.random() * availableTicketNumbers.length)];
-        const winnerName = weekTickets[winningTicket];
-        const winnerString = `${winnerName} (Lodd #${winningTicket})`;
+    // Start-posisjon i listen slik at siste steg ender nøyaktig på winningIndex
+    const len = availableTicketNumbers.length;
+    let currentIdx = ((winningIndex - (totalTicks - 1)) % len + len) % len;
+    let accumulatedTime = 0;
 
-        setAnimatedTicket(winningTicket);
-        
-        setDrawStep(2);
-        playSuspenseChime();
+    delays.forEach((delay, stepIdx) => {
+      accumulatedTime += delay;
+      const idxAtStep = (currentIdx + stepIdx) % len;
+      const prevIdx = (idxAtStep - 1 + len) % len;
+      const nextIdx = (idxAtStep + 1) % len;
 
-        setTimeout(() => {
-          setDrawStep(3);
-          setRevealedWinnerName(winnerName);
-          playHarmonicFanfare();
+      const timer = setTimeout(() => {
+        setAnimatedTicket(availableTicketNumbers[idxAtStep]);
+        setWheelNeighbors({
+          prev: len > 1 ? availableTicketNumbers[prevIdx] : null,
+          next: len > 2 ? availableTicketNumbers[nextIdx] : null
+        });
+        playWheelTick(stepIdx / totalTicks);
+      }, accumulatedTime);
 
-          const newEntry = {
-            bottle: nextBottleNumber,
-            ticket: winningTicket,
-            name: winnerName,
-            text: winnerString
-          };
+      drawTimersRef.current.push(timer);
+    });
 
-          setDrawnBottles(prev => ({
-            ...prev,
-            [week]: [...(prev[week] || []), newEntry]
-          }));
-        }, 2500);
-      }
-    }, 100);
+    // Steg 2: Lykkehjulet stopper -> Dramatisk 3 - 2 - 1 nedtelling (3 sekunder)
+    const startCountdownTimer = setTimeout(() => {
+      setDrawStep(2);
+      setCountdownNumber(3);
+      playCountdownBeep(3);
+
+      const t2 = setTimeout(() => {
+        setCountdownNumber(2);
+        playCountdownBeep(2);
+      }, 1000);
+
+      const t1 = setTimeout(() => {
+        setCountdownNumber(1);
+        playCountdownBeep(1);
+      }, 2000);
+
+      // Steg 3: Avsløring med konfetti og fanfare!
+      const tReveal = setTimeout(() => {
+        setDrawStep(3);
+        setRevealedWinnerName(winnerName);
+        playHarmonicFanfare();
+
+        const newEntry = {
+          bottle: nextBottleNumber,
+          ticket: winningTicket,
+          name: winnerName,
+          text: winnerString
+        };
+
+        setDrawnBottles(prev => ({
+          ...prev,
+          [week]: [...(prev[week] || []), newEntry]
+        }));
+      }, 3000);
+
+      drawTimersRef.current.push(t2, t1, tReveal);
+    }, accumulatedTime + 450);
+
+    drawTimersRef.current.push(startCountdownTimer);
+  };
+
+  const closeDrawingModal = () => {
+    drawTimersRef.current.forEach(t => clearTimeout(t));
+    drawTimersRef.current = [];
+    setIsDrawing(false);
   };
 
   const finalizeDraw = async (week) => {
@@ -742,39 +882,85 @@ export default function App() {
 
       <main style={{ maxWidth: '900px', margin: '20px auto', padding: '0 15px' }}>
         
-        {/* ANIMASJONSMODAL FOR TREKNING */}
+        {/* KONFETTI-EKSPLOSJON VED AVSLØRING */}
+        {isDrawing && drawStep === 3 && <ConfettiOverlay />}
+
+        {/* ANIMASJONSMODAL FOR LYKKEHJUL, NEDTELLING & PREMIEBILDE */}
         {isDrawing && (
-          <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.9)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 2000 }}>
-            <div style={{ backgroundColor: '#1c2541', padding: '30px', borderRadius: '15px', textAlign: 'center', maxWidth: '400px', width: '90%', border: '3px solid #f72585' }}>
-              <h2 style={{ color: '#4cc9f0', margin: '0 0 15px 0' }}>{drawingTitle}</h2>
-              
+          <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.92)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 2000, padding: '15px' }}>
+            <div style={{ backgroundColor: '#1c2541', padding: '28px', borderRadius: '18px', textAlign: 'center', maxWidth: '440px', width: '100%', border: '3px solid #f72585', boxShadow: '0 0 35px rgba(247, 37, 133, 0.45)' }}>
+              <h2 style={{ color: '#4cc9f0', margin: '0 0 12px 0', fontSize: '1.35em' }}>{drawingTitle}</h2>
+
+              {/* Bilde av den aktuelle flasken som trekkes */}
+              {drawingPrizeImage && (
+                <div style={{ marginBottom: '16px' }}>
+                  <img
+                    src={drawingPrizeImage}
+                    alt="Premieflaske"
+                    style={{
+                      width: '130px',
+                      height: '130px',
+                      objectFit: 'cover',
+                      borderRadius: '12px',
+                      border: '2px solid #ffb703',
+                      boxShadow: '0 4px 15px rgba(0,0,0,0.5)'
+                    }}
+                  />
+                </div>
+              )}
+
+              {/* STEG 1: LYKKEHJUL SOM BREMSER NED */}
               {drawStep === 1 && (
                 <div>
-                  <div style={{ fontSize: '4em', fontWeight: 'bold', color: '#f72585', margin: '20px 0' }}>
-                    #{animatedTicket}
+                  <div style={{ fontSize: '0.85em', color: '#ffb703', letterSpacing: '1px', marginBottom: '6px' }}>
+                    ▼ VINNERLODD ▼
                   </div>
-                  <p style={{ color: '#8d99ae' }}>Trommehvirvel... 🥁</p>
+                  <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '10px', margin: '10px 0 18px 0' }}>
+                    {wheelNeighbors.prev && (
+                      <div style={{ backgroundColor: '#0b132b', color: '#8d99ae', padding: '10px 14px', borderRadius: '10px', fontSize: '1.4em', fontWeight: 'bold', opacity: 0.55, minWidth: '64px' }}>
+                        #{wheelNeighbors.prev}
+                      </div>
+                    )}
+                    <div style={{ backgroundColor: '#0b132b', color: '#f72585', padding: '16px 24px', borderRadius: '14px', fontSize: '3.2em', fontWeight: 'bold', border: '3px solid #f72585', boxShadow: '0 0 20px rgba(247, 37, 133, 0.5)', minWidth: '120px' }}>
+                      #{animatedTicket}
+                    </div>
+                    {wheelNeighbors.next && (
+                      <div style={{ backgroundColor: '#0b132b', color: '#8d99ae', padding: '10px 14px', borderRadius: '10px', fontSize: '1.4em', fontWeight: 'bold', opacity: 0.55, minWidth: '64px' }}>
+                        #{wheelNeighbors.next}
+                      </div>
+                    )}
+                  </div>
+                  <p style={{ color: '#8d99ae', margin: 0 }}>🎡 Lykkehjulet spinner...</p>
                 </div>
               )}
 
+              {/* STEG 2: DRAMATISK 3 - 2 - 1 NEDTELLING */}
               {drawStep === 2 && (
                 <div>
-                  <div style={{ fontSize: '4em', fontWeight: 'bold', color: '#ffb703', margin: '20px 0' }}>
+                  <div style={{ fontSize: '1.1em', color: '#4cc9f0', marginBottom: '4px' }}>Hjulet stoppet på:</div>
+                  <div style={{ fontSize: '3.2em', fontWeight: 'bold', color: '#ffb703', margin: '6px 0' }}>
                     #{animatedTicket}
                   </div>
-                  <p style={{ color: '#ffb703', fontWeight: 'bold' }}>Sjekker navnet på loddet...</p>
+                  <div style={{ backgroundColor: '#0b132b', padding: '14px', borderRadius: '12px', marginTop: '12px', border: '2px solid #ffb703' }}>
+                    <div style={{ fontSize: '0.9em', color: '#ffb703', marginBottom: '4px' }}>Avslører vinneren om...</div>
+                    <div style={{ fontSize: '3.4em', fontWeight: 'bold', color: '#ffffff', lineHeight: 1.1 }}>
+                      {countdownNumber}
+                    </div>
+                  </div>
                 </div>
               )}
 
+              {/* STEG 3: AVSLØRING MED KONFETTI */}
               {drawStep === 3 && (
                 <div>
-                  <div style={{ fontSize: '2em', color: '#4cc9f0', marginBottom: '5px' }}>Lodd #{animatedTicket}</div>
-                  <div style={{ fontSize: '2.5em', fontWeight: 'bold', color: '#2a9d8f', margin: '15px 0' }}>
+                  <div style={{ fontSize: '1.4em', color: '#4cc9f0', marginBottom: '4px' }}>Lodd #{animatedTicket}</div>
+                  <div style={{ fontSize: '2.3em', fontWeight: 'bold', color: '#2a9d8f', margin: '14px 0', textShadow: '0 2px 10px rgba(42, 157, 143, 0.4)' }}>
                     🎉 {revealedWinnerName} 🎉
                   </div>
+                  <p style={{ color: '#ffb703', fontWeight: 'bold', margin: '0 0 16px 0' }}>Gratulerer med flasken! 🍷</p>
                   <button 
-                    onClick={() => setIsDrawing(false)} 
-                    style={{ ...btnStyle, backgroundColor: '#2a9d8f', marginTop: '15px', width: '100%', padding: '12px' }}
+                    onClick={closeDrawingModal} 
+                    style={{ ...btnStyle, backgroundColor: '#2a9d8f', width: '100%', padding: '12px', fontSize: '1.05em' }}
                   >
                     Neste / Lukk
                   </button>
