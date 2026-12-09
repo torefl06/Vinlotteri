@@ -119,7 +119,6 @@ const sortWeeks = (weeksArray) => {
 
 const getAudioContext = () => new (window.AudioContext || window.webkitAudioContext)();
 
-// Lykkehjul-klikk som endrer tonehøyde etter hvert som hjulet bremser ned
 const playWheelTick = (progressRatio = 0) => {
   try {
     const ctx = getAudioContext();
@@ -142,7 +141,6 @@ const playWheelTick = (progressRatio = 0) => {
   } catch (e) { console.log(e); }
 };
 
-// Spennings-pip for 3 - 2 - 1 nedtelling
 const playCountdownBeep = (count) => {
   try {
     const ctx = getAudioContext();
@@ -199,7 +197,6 @@ const playHarmonicFanfare = () => {
   } catch (e) { console.log(e); }
 };
 
-// Konfetti-eksplosjon på canvas
 function ConfettiOverlay() {
   const canvasRef = useRef(null);
 
@@ -238,7 +235,7 @@ function ConfettiOverlay() {
       pieces.forEach(p => {
         p.x += p.vx;
         p.y += p.vy;
-        p.vy += 0.25; // tyngdekraft
+        p.vy += 0.25;
         p.vx *= 0.985;
         p.rotation += p.vRot;
 
@@ -290,16 +287,13 @@ export default function App() {
   const [expenses, setExpenses] = useState([]);
   const [showPrizeModal, setShowPrizeModal] = useState(false);
 
-  // Admin & Regnskap Auth
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminPassword, setAdminPassword] = useState('');
   const [isAccountingUnlocked, setIsAccountingUnlocked] = useState(false);
   const [accountingPassword, setAccountingPassword] = useState('');
 
-  // Dynamisk liste over trukne flasker per uke
   const [drawnBottles, setDrawnBottles] = useState({});
 
-  // Lykkehjul, nedtelling & premiebilde i trekning
   const [isDrawing, setIsDrawing] = useState(false);
   const [drawingTitle, setDrawingTitle] = useState('');
   const [drawingPrizeImage, setDrawingPrizeImage] = useState('');
@@ -345,7 +339,6 @@ export default function App() {
     };
   }, []);
 
-  // Sanntidslyttere
   useEffect(() => {
     const unsub = onSnapshot(doc(db, "vinlotteri", "prizes"), (docSnap) => {
       if (docSnap.exists()) setPrizes(docSnap.data());
@@ -481,24 +474,28 @@ export default function App() {
     const alreadyWinningTickets = weekDrawn.map(d => String(d.ticket));
 
     const availableTicketNumbers = Object.keys(weekTickets)
-      .filter(n => !alreadyWinningTickets.includes(String(n)))
-      .sort((a, b) => Number(a) - Number(b));
+      .filter(n => !alreadyWinningTickets.includes(String(n)));
 
     if (availableTicketNumbers.length === 0) {
       alert("Det er ingen flere ledige lodd å trekke fra denne uken!");
       return;
     }
 
-    // Rydd opp eventuelle gamle timere
+    // Tilfeldig blanding (Fisher-Yates shuffle) av alle tilgjengelige lodd
+    const shuffledTickets = [...availableTicketNumbers];
+    for (let i = shuffledTickets.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffledTickets[i], shuffledTickets[j]] = [shuffledTickets[j], shuffledTickets[i]];
+    }
+
     drawTimersRef.current.forEach(t => clearTimeout(t));
     drawTimersRef.current = [];
 
     const nextBottleNumber = weekDrawn.length + 1;
     const bottleImage = prizes[week]?.[`image${nextBottleNumber}`] || '';
 
-    // Trekk selve vinnerloddet på forhånd slik at lykkehjulet lander sømløst på det
-    const winningIndex = Math.floor(Math.random() * availableTicketNumbers.length);
-    const winningTicket = availableTicketNumbers[winningIndex];
+    const winningIndex = Math.floor(Math.random() * shuffledTickets.length);
+    const winningTicket = shuffledTickets[winningIndex];
     const winnerName = weekTickets[winningTicket];
     const winnerString = `${winnerName} (Lodd #${winningTicket})`;
 
@@ -509,18 +506,15 @@ export default function App() {
     setRevealedWinnerName('');
     setCountdownNumber(3);
 
-    // Bygg en naturlig nedbremsingskurve for lykkehjulet (totalt ca. 7,5 sekunder)
     const totalTicks = 48;
     const delays = [];
     for (let i = 0; i < totalTicks; i++) {
       const progress = i / (totalTicks - 1);
-      // Starter på 55ms per hopp og bremser gradvis ned til 460ms på siste hopp
       const delay = Math.round(55 + Math.pow(progress, 2.7) * 410);
       delays.push(delay);
     }
 
-    // Start-posisjon i listen slik at siste steg ender nøyaktig på winningIndex
-    const len = availableTicketNumbers.length;
+    const len = shuffledTickets.length;
     let currentIdx = ((winningIndex - (totalTicks - 1)) % len + len) % len;
     let accumulatedTime = 0;
 
@@ -531,10 +525,10 @@ export default function App() {
       const nextIdx = (idxAtStep + 1) % len;
 
       const timer = setTimeout(() => {
-        setAnimatedTicket(availableTicketNumbers[idxAtStep]);
+        setAnimatedTicket(shuffledTickets[idxAtStep]);
         setWheelNeighbors({
-          prev: len > 1 ? availableTicketNumbers[prevIdx] : null,
-          next: len > 2 ? availableTicketNumbers[nextIdx] : null
+          prev: len > 1 ? shuffledTickets[prevIdx] : null,
+          next: len > 2 ? shuffledTickets[nextIdx] : null
         });
         playWheelTick(stepIdx / totalTicks);
       }, accumulatedTime);
@@ -542,7 +536,6 @@ export default function App() {
       drawTimersRef.current.push(timer);
     });
 
-    // Steg 2: Lykkehjulet stopper -> Dramatisk 3 - 2 - 1 nedtelling (3 sekunder)
     const startCountdownTimer = setTimeout(() => {
       setDrawStep(2);
       setCountdownNumber(3);
@@ -558,7 +551,6 @@ export default function App() {
         playCountdownBeep(1);
       }, 2000);
 
-      // Steg 3: Avsløring med konfetti og fanfare!
       const tReveal = setTimeout(() => {
         setDrawStep(3);
         setRevealedWinnerName(winnerName);
@@ -882,16 +874,13 @@ export default function App() {
 
       <main style={{ maxWidth: '900px', margin: '20px auto', padding: '0 15px' }}>
         
-        {/* KONFETTI-EKSPLOSJON VED AVSLØRING */}
         {isDrawing && drawStep === 3 && <ConfettiOverlay />}
 
-        {/* ANIMASJONSMODAL FOR LYKKEHJUL, NEDTELLING & PREMIEBILDE */}
         {isDrawing && (
           <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.92)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 2000, padding: '15px' }}>
             <div style={{ backgroundColor: '#1c2541', padding: '28px', borderRadius: '18px', textAlign: 'center', maxWidth: '440px', width: '100%', border: '3px solid #f72585', boxShadow: '0 0 35px rgba(247, 37, 133, 0.45)' }}>
               <h2 style={{ color: '#4cc9f0', margin: '0 0 12px 0', fontSize: '1.35em' }}>{drawingTitle}</h2>
 
-              {/* Bilde av den aktuelle flasken som trekkes */}
               {drawingPrizeImage && (
                 <div style={{ marginBottom: '16px' }}>
                   <img
@@ -909,7 +898,6 @@ export default function App() {
                 </div>
               )}
 
-              {/* STEG 1: LYKKEHJUL SOM BREMSER NED */}
               {drawStep === 1 && (
                 <div>
                   <div style={{ fontSize: '0.85em', color: '#ffb703', letterSpacing: '1px', marginBottom: '6px' }}>
@@ -934,7 +922,6 @@ export default function App() {
                 </div>
               )}
 
-              {/* STEG 2: DRAMATISK 3 - 2 - 1 NEDTELLING */}
               {drawStep === 2 && (
                 <div>
                   <div style={{ fontSize: '1.1em', color: '#4cc9f0', marginBottom: '4px' }}>Hjulet stoppet på:</div>
@@ -950,7 +937,6 @@ export default function App() {
                 </div>
               )}
 
-              {/* STEG 3: AVSLØRING MED KONFETTI */}
               {drawStep === 3 && (
                 <div>
                   <div style={{ fontSize: '1.4em', color: '#4cc9f0', marginBottom: '4px' }}>Lodd #{animatedTicket}</div>
@@ -970,7 +956,6 @@ export default function App() {
           </div>
         )}
 
-        {/* MODAL FOR PREMIER & ARKIVERTE BILDER */}
         {showPrizeModal && (
           <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.85)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000, padding: '15px' }}>
             <div style={{ backgroundColor: '#1c2541', padding: '25px', borderRadius: '12px', maxWidth: '600px', width: '100%', maxHeight: '90vh', overflowY: 'auto', border: '2px solid #f72585' }}>
@@ -1030,7 +1015,6 @@ export default function App() {
           </div>
         )}
 
-        {/* FANER: Kjøp Lodd */}
         {activeTab === 'lodd' && (
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
@@ -1189,7 +1173,6 @@ export default function App() {
           </div>
         )}
 
-        {/* FANER: Vinnere */}
         {activeTab === 'vinnere' && (
           <div>
             <h2>🏆 Oversikt over Vinnere</h2>
@@ -1224,7 +1207,6 @@ export default function App() {
           </div>
         )}
 
-        {/* FANER: Vintips */}
         {activeTab === 'tips' && (
           <div>
             <h2>🍾 Vintips fra Kollegaer</h2>
@@ -1262,7 +1244,6 @@ export default function App() {
           </div>
         )}
 
-        {/* FANER: Ris & Ros */}
         {activeTab === 'feedback' && (
           <div>
             <h2>💬 Ris & Ros</h2>
@@ -1328,7 +1309,6 @@ export default function App() {
           </div>
         )}
 
-        {/* FANER: Admin & Beskyttet Regnskap */}
         {activeTab === 'admin' && (
           <div>
             <h2>⚙️ Admin-panel</h2>
@@ -1360,7 +1340,6 @@ export default function App() {
 
                 <button onClick={handleResetAll} style={{ ...btnStyle, backgroundColor: '#d90429', marginBottom: '25px' }}>⚠️ Tilbakestill alt (Krever passord-bekreftelse)</button>
 
-                {/* SEKSJON: KRONOLOGISK TREKNING + ARKIVERTE PREMIEBILDER */}
                 <h3 style={{ borderBottom: '2px solid #3a506b', paddingBottom: '8px' }}>🎲 Styr trekninger & Premiearkiv</h3>
                 <p style={{ fontSize: '0.9em', color: '#8d99ae', marginTop: '-4px', marginBottom: '15px' }}>
                   Trekk så mange flasker du ønsker for uken, og trykk «Fullfør & Lagre Vinnere». Arkiverte premiebilder vises også for trukne uker.
@@ -1451,7 +1430,6 @@ export default function App() {
                   );
                 })}
 
-                {/* SEKSJON: BESKYTTET REGNSKAP */}
                 <div style={{ marginTop: '40px', backgroundColor: '#1c2541', padding: '20px', borderRadius: '12px', border: '2px solid #4cc9f0' }}>
                   <h3 style={{ margin: '0 0 15px 0', color: '#4cc9f0' }}>📊 Vinkassen & Regnskap (Låst)</h3>
 
