@@ -20,7 +20,7 @@ const db = getFirestore(app);
 
 const TOTAL_TICKETS = 50;
 const CHRISTMAS_WEEK = "Uke 51";
-const CHRISTMAS_TOTAL_TICKETS = 100;
+const CHRISTMAS_TOTAL_TICKETS = 120;
 const TICKET_PRICE = 10;
 const VIPPS_RECEIVER_NAME = "Tore Farestad Lie";
 const VIPPS_NUMBER = "41406582";
@@ -75,7 +75,7 @@ const defaultPrizes = {
   "Uke 48": { title: "2 Flasker Utvalgt Vin", image1: "", image2: "", winner: "" },
   "Uke 49": { title: "2 Flasker Utvalgt Vin", image1: "", image2: "", winner: "" },
   "Uke 50": { title: "2 Flasker Utvalgt Vin", image1: "", image2: "", winner: "" },
-  "Uke 51": { title: "Julevinlotteri (100 lodd)", image1: "", image2: "", image3: "", image4: "", winner: "" }
+  "Uke 51": { title: "Julevinlotteri (120 lodd)", image1: "", image2: "", image3: "", image4: "", winner: "" }
 };
 
 const navBtnStyle = (active) => ({
@@ -117,11 +117,25 @@ const sortWeeks = (weeksArray) => {
   });
 };
 
-const getAudioContext = () => new (window.AudioContext || window.webkitAudioContext)();
+// Gjenbruk én AudioContext slik at lyd/animasjon aldri hakker
+let sharedAudioCtx = null;
+const getAudioContext = () => {
+  if (!sharedAudioCtx) {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (AudioCtx) {
+      sharedAudioCtx = new AudioCtx();
+    }
+  }
+  if (sharedAudioCtx && sharedAudioCtx.state === 'suspended') {
+    sharedAudioCtx.resume().catch(() => {});
+  }
+  return sharedAudioCtx;
+};
 
 const playWheelTick = (progressRatio = 0) => {
   try {
     const ctx = getAudioContext();
+    if (!ctx) return;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
 
@@ -144,6 +158,7 @@ const playWheelTick = (progressRatio = 0) => {
 const playCountdownBeep = (count) => {
   try {
     const ctx = getAudioContext();
+    if (!ctx) return;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
 
@@ -165,6 +180,7 @@ const playCountdownBeep = (count) => {
 const playHarmonicFanfare = () => {
   try {
     const ctx = getAudioContext();
+    if (!ctx) return;
     const chords = [
       { freqs: [261.63, 329.63, 392.00], time: 0, duration: 0.45 },
       { freqs: [329.63, 392.00, 523.25], time: 0.35, duration: 0.5 },
@@ -509,6 +525,9 @@ export default function App() {
     drawTimersRef.current.forEach(t => clearTimeout(t));
     drawTimersRef.current = [];
 
+    // Aktiver lydmotoren én gang ved oppstart
+    getAudioContext();
+
     const nextPrizeNumber = weekDrawn.length + 1;
     const prizeName = getPrizeName(week, nextPrizeNumber);
     const prizeImage = prizes[week]?.[`image${nextPrizeNumber}`] || '';
@@ -526,17 +545,17 @@ export default function App() {
     setRevealedWinnerName('');
     setCountdownNumber(3);
 
-    // Skalering slik at selve spinningen tar nøyaktig 7000 ms (7 sekunder)
-    const totalTicks = 48;
+    // Jevn nedbremsing på nøyaktig 8000 ms (8 sekunder)
+    const totalTicks = 40;
     const rawDelays = [];
     let rawSum = 0;
     for (let i = 0; i < totalTicks; i++) {
       const progress = i / (totalTicks - 1);
-      const d = 55 + Math.pow(progress, 2.7) * 410;
+      const d = 80 + Math.pow(progress, 2.4) * 440;
       rawDelays.push(d);
       rawSum += d;
     }
-    const scaleFactor = 7000 / rawSum;
+    const scaleFactor = 8000 / rawSum;
     const delays = rawDelays.map(d => Math.round(d * scaleFactor));
 
     const len = shuffledTickets.length;
@@ -561,7 +580,7 @@ export default function App() {
       drawTimersRef.current.push(timer);
     });
 
-    // Etter 7 sekunder spinning -> 3 sekunders nedtelling før offentliggjøring (totalt 10 sekunder)
+    // Etter 8 sekunder spinning -> 3 sekunders nedtelling før offentliggjøring (totalt 11 sekunder)
     const startCountdownTimer = setTimeout(() => {
       setDrawStep(2);
       setCountdownNumber(3);
@@ -1081,7 +1100,7 @@ export default function App() {
                   <select value={selectedWeek} onChange={(e) => setSelectedWeek(e.target.value)} style={inputStyle}>
                     {activeWeeks.map(w => (
                       <option key={w} value={w}>
-                        {w === CHRISTMAS_WEEK ? `${w} 🎄 (Julelotteri – 100 lodd)` : w}
+                        {w === CHRISTMAS_WEEK ? `${w} 🎄 (Julelotteri – 120 lodd)` : w}
                       </option>
                     ))}
                   </select>
@@ -1403,7 +1422,7 @@ export default function App() {
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', flexWrap: 'wrap' }}>
                         <div style={{ flex: 1 }}>
                           <div style={{ marginBottom: '8px' }}>
-                            <strong>{week}{week === CHRISTMAS_WEEK ? ' 🎄 (100 lodd)' : ''}:</strong>{' '}
+                            <strong>{week}{week === CHRISTMAS_WEEK ? ' 🎄 (120 lodd)' : ''}:</strong>{' '}
                             {isDone ? (
                               <span>Vinnere: <strong>{prizes[week].winner}</strong></span>
                             ) : weekDrawn.length > 0 ? (
