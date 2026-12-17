@@ -297,6 +297,7 @@ export default function App() {
   const [isDrawing, setIsDrawing] = useState(false);
   const [drawingTitle, setDrawingTitle] = useState('');
   const [drawingPrizeImage, setDrawingPrizeImage] = useState('');
+  const [drawingPrizeName, setDrawingPrizeName] = useState('');
   const [animatedTicket, setAnimatedTicket] = useState(null);
   const [wheelNeighbors, setWheelNeighbors] = useState({ prev: null, next: null });
   const [drawStep, setDrawStep] = useState(1);
@@ -382,13 +383,30 @@ export default function App() {
 
   const getPrizeImageFields = (week) => {
     const weekData = prizes[week] || {};
-    const existingNums = Object.keys(weekData)
+    const existingImgNums = Object.keys(weekData)
       .filter(k => /^image\d+$/.test(k))
       .map(k => parseInt(k.replace('image', ''), 10));
+    const existingNameNums = Object.keys(weekData)
+      .filter(k => /^name\d+$/.test(k))
+      .map(k => parseInt(k.replace('name', ''), 10));
     const baseMin = week === CHRISTMAS_WEEK ? 4 : 2;
     const extraMin = extraPrizeSlots[week] || 0;
-    const maxSlot = Math.max(baseMin, extraMin, ...existingNums);
+    const maxSlot = Math.max(baseMin, extraMin, ...existingImgNums, ...existingNameNums);
     return Array.from({ length: maxSlot }, (_, i) => `image${i + 1}`);
+  };
+
+  const getPrizeName = (week, number) => {
+    const customName = prizes[week]?.[`name${number}`];
+    return customName && customName.trim() !== '' ? customName.trim() : `Premie ${number}`;
+  };
+
+  const handlePrizeNameChange = async (week, number, newName) => {
+    const updated = {
+      ...prizes,
+      [week]: { ...(prizes[week] || {}), [`name${number}`]: newName }
+    };
+    setPrizes(updated);
+    await setDoc(doc(db, "vinlotteri", "prizes"), updated);
   };
 
   const toggleSelectNumber = (num) => {
@@ -491,8 +509,9 @@ export default function App() {
     drawTimersRef.current.forEach(t => clearTimeout(t));
     drawTimersRef.current = [];
 
-    const nextBottleNumber = weekDrawn.length + 1;
-    const bottleImage = prizes[week]?.[`image${nextBottleNumber}`] || '';
+    const nextPrizeNumber = weekDrawn.length + 1;
+    const prizeName = getPrizeName(week, nextPrizeNumber);
+    const prizeImage = prizes[week]?.[`image${nextPrizeNumber}`] || '';
 
     const winningIndex = Math.floor(Math.random() * shuffledTickets.length);
     const winningTicket = shuffledTickets[winningIndex];
@@ -501,18 +520,24 @@ export default function App() {
 
     setIsDrawing(true);
     setDrawStep(1);
-    setDrawingTitle(`🍾 TREKKER FLASKE ${nextBottleNumber} (${week})`);
-    setDrawingPrizeImage(bottleImage);
+    setDrawingTitle(`🎁 TREKKER: ${prizeName.toUpperCase()} (${week})`);
+    setDrawingPrizeName(prizeName);
+    setDrawingPrizeImage(prizeImage);
     setRevealedWinnerName('');
     setCountdownNumber(3);
 
+    // Skalering slik at selve spinningen tar nøyaktig 7000 ms (7 sekunder)
     const totalTicks = 48;
-    const delays = [];
+    const rawDelays = [];
+    let rawSum = 0;
     for (let i = 0; i < totalTicks; i++) {
       const progress = i / (totalTicks - 1);
-      const delay = Math.round(55 + Math.pow(progress, 2.7) * 410);
-      delays.push(delay);
+      const d = 55 + Math.pow(progress, 2.7) * 410;
+      rawDelays.push(d);
+      rawSum += d;
     }
+    const scaleFactor = 7000 / rawSum;
+    const delays = rawDelays.map(d => Math.round(d * scaleFactor));
 
     const len = shuffledTickets.length;
     let currentIdx = ((winningIndex - (totalTicks - 1)) % len + len) % len;
@@ -536,6 +561,7 @@ export default function App() {
       drawTimersRef.current.push(timer);
     });
 
+    // Etter 7 sekunder spinning -> 3 sekunders nedtelling før offentliggjøring (totalt 10 sekunder)
     const startCountdownTimer = setTimeout(() => {
       setDrawStep(2);
       setCountdownNumber(3);
@@ -557,7 +583,8 @@ export default function App() {
         playHarmonicFanfare();
 
         const newEntry = {
-          bottle: nextBottleNumber,
+          bottle: nextPrizeNumber,
+          prizeName: prizeName,
           ticket: winningTicket,
           name: winnerName,
           text: winnerString
@@ -570,7 +597,7 @@ export default function App() {
       }, 3000);
 
       drawTimersRef.current.push(t2, t1, tReveal);
-    }, accumulatedTime + 450);
+    }, accumulatedTime);
 
     drawTimersRef.current.push(startCountdownTimer);
   };
@@ -585,11 +612,11 @@ export default function App() {
     const weekDrawn = drawnBottles[week] || [];
 
     if (weekDrawn.length === 0) {
-      alert("Du må trekke minst én flaske før du fullfører trekningen.");
+      alert("Du må trekke minst én premie før du fullfører trekningen.");
       return;
     }
 
-    const winnerTexts = weekDrawn.map(d => d.text);
+    const winnerTexts = weekDrawn.map(d => `${d.prizeName || `Premie ${d.bottle}`}: ${d.text}`);
     const finalWinnersText = winnerTexts.length === 1
       ? winnerTexts[0]
       : `${winnerTexts.slice(0, -1).join(', ')} og ${winnerTexts[winnerTexts.length - 1]}`;
@@ -602,7 +629,7 @@ export default function App() {
     setPrizes(updatedPrizes);
     await setDoc(doc(db, "vinlotteri", "prizes"), updatedPrizes);
 
-    alert(`Trekningen for ${week} (${weekDrawn.length} ${weekDrawn.length === 1 ? 'flaske' : 'flasker'}) er nå fullført og lagret!`);
+    alert(`Trekningen for ${week} (${weekDrawn.length} ${weekDrawn.length === 1 ? 'premie' : 'premier'}) er nå fullført og lagret!`);
   };
 
   const cancelOrUndoDraw = async (week) => {
@@ -885,10 +912,10 @@ export default function App() {
                 <div style={{ marginBottom: '16px' }}>
                   <img
                     src={drawingPrizeImage}
-                    alt="Premieflaske"
+                    alt={drawingPrizeName || 'Premie'}
                     style={{
-                      width: '130px',
-                      height: '130px',
+                      width: '150px',
+                      height: '150px',
                       objectFit: 'cover',
                       borderRadius: '12px',
                       border: '2px solid #ffb703',
@@ -943,7 +970,9 @@ export default function App() {
                   <div style={{ fontSize: '2.3em', fontWeight: 'bold', color: '#2a9d8f', margin: '14px 0', textShadow: '0 2px 10px rgba(42, 157, 143, 0.4)' }}>
                     🎉 {revealedWinnerName} 🎉
                   </div>
-                  <p style={{ color: '#ffb703', fontWeight: 'bold', margin: '0 0 16px 0' }}>Gratulerer med flasken! 🍷</p>
+                  <p style={{ color: '#ffb703', fontWeight: 'bold', margin: '0 0 16px 0' }}>
+                    Gratulerer med {drawingPrizeName}! 🎁
+                  </p>
                   <button 
                     onClick={closeDrawingModal} 
                     style={{ ...btnStyle, backgroundColor: '#2a9d8f', width: '100%', padding: '12px', fontSize: '1.05em' }}
@@ -958,7 +987,7 @@ export default function App() {
 
         {showPrizeModal && (
           <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.85)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000, padding: '15px' }}>
-            <div style={{ backgroundColor: '#1c2541', padding: '25px', borderRadius: '12px', maxWidth: '600px', width: '100%', maxHeight: '90vh', overflowY: 'auto', border: '2px solid #f72585' }}>
+            <div style={{ backgroundColor: '#1c2541', padding: '25px', borderRadius: '12px', maxWidth: '640px', width: '100%', maxHeight: '90vh', overflowY: 'auto', border: '2px solid #f72585' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
                 <h2 style={{ margin: 0, color: '#f72585' }}>🎁 Premier & Arkiv ({prizeModalWeek})</h2>
                 <button onClick={() => setShowPrizeModal(false)} style={{ backgroundColor: '#e63946', color: '#fff', border: 'none', padding: '6px 12px', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' }}>✖ Lukk</button>
@@ -975,23 +1004,39 @@ export default function App() {
                 </select>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px', marginBottom: '15px' }}>
-                {modalImageFields.map((field, index) => (
-                  <div key={field} style={{ textAlign: 'center', backgroundColor: '#0b132b', padding: '10px', borderRadius: '8px' }}>
-                    <h4 style={{ margin: '0 0 8px 0', color: '#4cc9f0' }}>Flaske {index + 1}</h4>
-                    {prizes[prizeModalWeek]?.[field] ? (
-                      <img src={prizes[prizeModalWeek][field]} alt={`Premie ${index + 1}`} style={{ width: '100%', height: '180px', objectFit: 'cover', borderRadius: '6px' }} />
-                    ) : (
-                      <div style={{ height: '180px', display: 'flex', justifyContent: 'center', alignItems: 'center', color: '#8d99ae', border: '1px dashed #3a506b', borderRadius: '6px' }}>Ingen bilde</div>
-                    )}
-                    {isAdmin && (
-                      <input type="file" accept="image/*" onChange={(e) => handleImageUpload(prizeModalWeek, field, e.target.files[0])} style={{ marginTop: '8px', fontSize: '0.75em', width: '100%' }} />
-                    )}
-                  </div>
-                ))}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '15px', marginBottom: '15px' }}>
+                {modalImageFields.map((field, index) => {
+                  const prizeNum = index + 1;
+                  const displayName = getPrizeName(prizeModalWeek, prizeNum);
+                  return (
+                    <div key={field} style={{ textAlign: 'center', backgroundColor: '#0b132b', padding: '12px', borderRadius: '8px', border: '1px solid #3a506b' }}>
+                      {isAdmin ? (
+                        <input
+                          type="text"
+                          value={prizes[prizeModalWeek]?.[`name${prizeNum}`] ?? ''}
+                          placeholder={`Navn på premie ${prizeNum}`}
+                          onChange={(e) => handlePrizeNameChange(prizeModalWeek, prizeNum, e.target.value)}
+                          style={{ ...inputStyle, padding: '6px 8px', fontSize: '0.9em', marginBottom: '10px', textAlign: 'center', fontWeight: 'bold', color: '#4cc9f0' }}
+                        />
+                      ) : (
+                        <h4 style={{ margin: '0 0 8px 0', color: '#4cc9f0' }}>{displayName}</h4>
+                      )}
+
+                      {prizes[prizeModalWeek]?.[field] ? (
+                        <img src={prizes[prizeModalWeek][field]} alt={displayName} style={{ width: '100%', height: '180px', objectFit: 'cover', borderRadius: '6px' }} />
+                      ) : (
+                        <div style={{ height: '180px', display: 'flex', justifyContent: 'center', alignItems: 'center', color: '#8d99ae', border: '1px dashed #3a506b', borderRadius: '6px' }}>Ingen bilde</div>
+                      )}
+
+                      {isAdmin && (
+                        <input type="file" accept="image/*" onChange={(e) => handleImageUpload(prizeModalWeek, field, e.target.files[0])} style={{ marginTop: '8px', fontSize: '0.75em', width: '100%' }} />
+                      )}
+                    </div>
+                  );
+                })}
               </div>
 
-              {isAdmin && prizeModalWeek === CHRISTMAS_WEEK && (
+              {isAdmin && (
                 <div style={{ marginBottom: '15px', textAlign: 'center' }}>
                   <button
                     type="button"
@@ -1001,7 +1046,7 @@ export default function App() {
                     }))}
                     style={{ ...btnStyle, backgroundColor: '#3a506b', fontSize: '0.85em', padding: '8px 14px' }}
                   >
-                    + Legg til ekstra premiebilde (Flaske {modalImageFields.length + 1})
+                    + Legg til ny premie
                   </button>
                 </div>
               )}
@@ -1196,7 +1241,7 @@ export default function App() {
                           }}
                           style={{ ...btnStyle, backgroundColor: '#3a506b', fontSize: '0.85em', padding: '6px 12px' }}
                         >
-                          🍷 Se premier
+                          🎁 Se premier
                         </button>
                       )}
                     </div>
@@ -1342,13 +1387,14 @@ export default function App() {
 
                 <h3 style={{ borderBottom: '2px solid #3a506b', paddingBottom: '8px' }}>🎲 Styr trekninger & Premiearkiv</h3>
                 <p style={{ fontSize: '0.9em', color: '#8d99ae', marginTop: '-4px', marginBottom: '15px' }}>
-                  Trekk så mange flasker du ønsker for uken, og trykk «Fullfør & Lagre Vinnere». Arkiverte premiebilder vises også for trukne uker.
+                  Legg inn navn og bilde på premiene via «Bilder / Premier», trekk så mange premier du ønsker for uken, og trykk «Fullfør & Lagre Vinnere».
                 </p>
 
                 {allWeeksSorted.map(week => {
                   const isDone = !!prizes[week]?.winner;
                   const weekDrawn = drawnBottles[week] || [];
-                  const nextBottleNum = weekDrawn.length + 1;
+                  const nextPrizeNum = weekDrawn.length + 1;
+                  const nextPrizeName = getPrizeName(week, nextPrizeNum);
                   const weekImgFields = getPrizeImageFields(week);
                   const uploadedImgs = weekImgFields.map(f => prizes[week]?.[f]).filter(Boolean);
 
@@ -1362,10 +1408,10 @@ export default function App() {
                               <span>Vinnere: <strong>{prizes[week].winner}</strong></span>
                             ) : weekDrawn.length > 0 ? (
                               <span>
-                                {weekDrawn.map(d => `Flaske ${d.bottle}: ${d.text}`).join(' | ')}
+                                {weekDrawn.map(d => `${d.prizeName || `Premie ${d.bottle}`}: ${d.text}`).join(' | ')}
                               </span>
                             ) : (
-                              'Ingen flasker trukket ennå'
+                              'Ingen premier trukket ennå'
                             )}
                           </div>
 
@@ -1376,7 +1422,7 @@ export default function App() {
                                   onClick={() => drawNextBottle(week)} 
                                   style={btnStyle}
                                 >
-                                  🎲 Trekk Flaske {nextBottleNum}
+                                  🎲 Trekk {nextPrizeName}
                                 </button>
 
                                 {weekDrawn.length > 0 && (
@@ -1384,7 +1430,7 @@ export default function App() {
                                     onClick={() => finalizeDraw(week)} 
                                     style={{ ...btnStyle, backgroundColor: '#2a9d8f' }}
                                   >
-                                    🔒 Fullfør & Lagre Vinnere ({weekDrawn.length} {weekDrawn.length === 1 ? 'flaske' : 'flasker'})
+                                    🔒 Fullfør & Lagre Vinnere ({weekDrawn.length} {weekDrawn.length === 1 ? 'premie' : 'premier'})
                                   </button>
                                 )}
                               </>
@@ -1406,7 +1452,7 @@ export default function App() {
                               }}
                               style={{ ...btnStyle, backgroundColor: '#3a506b', fontSize: '0.85em' }}
                             >
-                              🖼️ Bilder ({uploadedImgs.length}/{weekImgFields.length})
+                              🖼️ Premier & Bilder ({uploadedImgs.length}/{weekImgFields.length})
                             </button>
                           </div>
                         </div>
@@ -1417,10 +1463,10 @@ export default function App() {
                               <img
                                 key={idx}
                                 src={imgSrc}
-                                alt={`${week} Flaske ${idx + 1}`}
+                                alt={getPrizeName(week, idx + 1)}
                                 onClick={() => { setPrizeModalWeek(week); setShowPrizeModal(true); }}
                                 style={{ width: '52px', height: '52px', objectFit: 'cover', borderRadius: '6px', border: '1px solid #4cc9f0', cursor: 'pointer' }}
-                                title={`Klikk for å forstørre Flaske ${idx + 1}`}
+                                title={`Klikk for å forstørre ${getPrizeName(week, idx + 1)}`}
                               />
                             ))}
                           </div>
